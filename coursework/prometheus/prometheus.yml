@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: student-service
+    static_configs:
+      - targets: ["student-service:8090"]
+
+  - job_name: wallet-service
+    static_configs:
+      - targets: ["wallet-service:8091"]
+
+  - job_name: notification-service
+    static_configs:
+      - targets: ["notification-service:8092"]
+
+  - job_name: rabbitmq
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["rabbitmq:15692"]

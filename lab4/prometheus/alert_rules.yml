@@ -1,0 +1,33 @@
+groups:
+  - name: service-availability-alerts
+    rules:
+      - alert: UserServiceDown
+        expr: up{job="user-service"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "User service is down"
+          description: "Prometheus cannot scrape the user-service metrics endpoint."
+
+  - name: user-creation-alerts
+    rules:
+      - alert: HighUserCreationRate
+        expr: increase(users_new_total[1m]) > 3
+        for: 15s
+        labels:
+          severity: warning
+        annotations:
+          summary: "High user creation rate detected"
+          description: "More than 3 users were created in the last minute."
+
+  - name: api-duration-alerts
+    rules:
+      - alert: HighGETRequestDuration
+        expr: rate(api_user_request_duration_seconds_sum{method="get"}[1m]) / rate(api_user_request_duration_seconds_count{method="get"}[1m]) > 1
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "High average GET request duration"
+          description: "Average GET request duration is above 1 second during the last minute."

@@ -1,0 +1,64 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-standalone-lab3
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: always
+
+  producer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: arch-dariutindd/lab3-producer:latest
+    environment:
+      APP_PORT: "8081"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      APP_EXCHANGE: user.exchange
+      APP_QUEUE: user.events
+      APP_ROUTING_KEY: user.created
+      APP_BINDING_KEY: user.#
+    command: ["python", "producer_app.py"]
+    ports:
+      - "8081:8081"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+  consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: arch-dariutindd/lab3-consumer:latest
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      APP_EXCHANGE: user.exchange
+      APP_QUEUE: user.events
+      APP_ROUTING_KEY: user.created
+      APP_BINDING_KEY: user.#
+    command: ["python", "consumer_worker.py"]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+volumes:
+  rabbitmq_data:

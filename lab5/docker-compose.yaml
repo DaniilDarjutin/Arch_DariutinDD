@@ -1,0 +1,14 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: lab5-cqrs-es-app
+    ports:
+      - "8083:8083"
+    environment:
+      APP_PORT: "8083"
+      DATABASE_PATH: "/data/lab5.db"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

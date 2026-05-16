@@ -1,0 +1,120 @@
+services:
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq-standalone-lab4
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbitmq_prometheus true"
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+      - "15693:15692"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: always
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: arch-dariutindd/lab4-app:latest
+    environment:
+      APP_PORT: "8082"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      APP_EXCHANGE: user.exchange
+      APP_QUEUE: user.events
+      APP_ROUTING_KEY: user.created
+      APP_BINDING_KEY: user.#
+    command: ["python", "app.py"]
+    ports:
+      - "8082:8082"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+  consumer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: arch-dariutindd/lab4-consumer:latest
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      APP_EXCHANGE: user.exchange
+      APP_QUEUE: user.events
+      APP_ROUTING_KEY: user.created
+      APP_BINDING_KEY: user.#
+    command: ["python", "consumer_worker.py"]
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    restart: always
+
+  prometheus:
+    image: prom/prometheus:v2.44.0
+    container_name: prometheus-archapp-lab4
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+    ports:
+      - "9094:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+    depends_on:
+      - app
+      - rabbitmq
+      - alertmanager
+    restart: always
+
+  grafana:
+    image: grafana/grafana:11.0.0
+    container_name: grafana-archapp-lab4
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    ports:
+      - "3004:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: always
+
+  alertmanager:
+    image: prom/alertmanager:v0.27.0
+    container_name: alertmanager-archapp-lab4
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+    ports:
+      - "9095:9093"
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    depends_on:
+      - mailpit
+    restart: always
+
+  mailpit:
+    image: axllent/mailpit
+    container_name: mailpit-lab4
+    ports:
+      - "1026:1025"
+      - "8026:8025"
+    restart: always
+
+volumes:
+  rabbitmq_data:
+  grafana_data:

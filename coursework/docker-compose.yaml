@@ -1,0 +1,134 @@
+services:
+  student-service:
+    build:
+      context: ./student-service
+      dockerfile: Dockerfile
+    container_name: coursework-student-service
+    environment:
+      APP_PORT: "8090"
+      DB_HOST: student-db
+      DB_PORT: "5432"
+      DB_NAME: students_db
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      REDIS_HOST: student-keydb
+      REDIS_PORT: "6379"
+      CACHE_TTL_SECONDS: "60"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      APP_EXCHANGE: campus.events
+    ports:
+      - "8090:8090"
+    depends_on:
+      - student-db
+      - student-keydb
+      - rabbitmq
+    restart: unless-stopped
+
+  wallet-service:
+    build:
+      context: ./wallet-service
+      dockerfile: Dockerfile
+    container_name: coursework-wallet-service
+    environment:
+      APP_PORT: "8091"
+      DATABASE_PATH: /data/wallet.db
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      APP_EXCHANGE: campus.events
+    ports:
+      - "8091:8091"
+    volumes:
+      - ./data/wallet-data:/data
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: ./notification-service
+      dockerfile: Dockerfile
+    container_name: coursework-notification-service
+    environment:
+      APP_PORT: "8092"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USER: guest
+      RABBITMQ_PASSWORD: guest
+      APP_EXCHANGE: campus.events
+      APP_QUEUE: coursework.notifications
+      APP_BINDING_KEY: "#"
+    ports:
+      - "8092:8092"
+    depends_on:
+      - rabbitmq
+    restart: unless-stopped
+
+  student-db:
+    image: postgres:16-alpine
+    container_name: coursework-student-db
+    environment:
+      POSTGRES_DB: students_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - ./data/student-db:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  student-keydb:
+    image: eqalpha/keydb:latest
+    container_name: coursework-student-keydb
+    command: "keydb-server /etc/keydb/redis.conf --server-threads 2"
+    volumes:
+      - ./data/keydb:/data
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: coursework-rabbitmq
+    ports:
+      - "5675:5672"
+      - "15675:15672"
+      - "15695:15692"
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbitmq_prometheus true"
+    volumes:
+      - ./data/rabbitmq:/var/lib/rabbitmq
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.53.0
+    container_name: coursework-prometheus
+    ports:
+      - "9097:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - student-service
+      - wallet-service
+      - notification-service
+      - rabbitmq
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: coursework-grafana
+    ports:
+      - "3006:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./data/grafana:/var/lib/grafana
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    restart: unless-stopped
